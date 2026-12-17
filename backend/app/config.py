@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     document_storage_dir: str = "storage"
     document_max_bytes: int = 10 * 1024 * 1024
     document_processing_timeout_seconds: int = 30
+    embedding_dimension: int = 384
+    embedding_model_id: str = "local-hash-384-v1"
+    retrieval_chunk_size: int = 800
+    retrieval_chunk_overlap: int = 100
+    retrieval_default_top_k: int = 5
+    retrieval_max_top_k: int = 20
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

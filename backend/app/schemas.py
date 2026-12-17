@@ -38,3 +38,23 @@ class DocumentResponse(BaseModel):
     failureReason: str | None = None
     pageCount: int | None = None
 
+
+class RetrievalRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    topK: int | None = Field(default=None, ge=1, le=100)
+
+
+class RetrievalCitation(BaseModel):
+    documentId: UUID
+    documentVersionId: UUID
+    pageNumber: int
+    chunkOrdinal: int
+    similarityScore: float
+    snippet: str
+    embeddingModelId: str
+
+
+class RetrievalResponse(BaseModel):
+    query: str
+    results: list[RetrievalCitation]
+

@@ -7,6 +7,7 @@ from app.database import get_db
 from app.dependencies import CurrentUser
 from app.documents import EXTRACTOR_VERSION, content_hash, extract_pdf, private_storage_path, read_pdf_upload, write_extracted_text, write_private_file
 from app.models import AuditEvent, Claim, Document, DocumentVersion
+from app.retrieval import index_document_version
 from app.schemas import DocumentResponse
 
 router = APIRouter(tags=["documents"])
@@ -54,6 +55,8 @@ async def upload_document(claim_id: str, request: Request, response: Response, u
         write_extracted_text(version.extracted_text_reference, extracted_text)
         document.processing_status = "completed"
         db.add(version)
+        db.flush()
+        index_document_version(db, version, extracted_text)
         db.add(AuditEvent(actor_user_id=user.id, action="document.uploaded", entity_type="document", entity_id=str(document.id), request_id=request.headers.get("x-request-id"), metadata_json={"byteSize": len(data), "pageCount": page_count, "contentHash": digest}))
         db.commit()
     except Exception as exc:

@@ -7,7 +7,8 @@ from sqlalchemy import delete, select
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import AuditEvent, Claim, Role, SessionToken, User
+from app.models import AuditEvent, Claim, Document, DocumentVersion, Role, SessionToken, User
+from app.retrieval import LocalHashEmbeddingProvider, chunk_pages, index_document_version
 from app.security import hash_password
 
 
@@ -131,4 +132,35 @@ def test_pdf_upload_rejects_invalid_signature(tmp_path) -> None:
         assert response.status_code == 400
     finally:
         delete_user(user.id)
+
+
+def test_retrieval_is_claim_scoped_and_returns_citations() -> None:
+    email = f"retrieval-{uuid4()}@example.com"
+    other_email = f"other-retrieval-{uuid4()}@example.com"
+    user = create_user(email, "claims_reviewer")
+    other = create_user(other_email, "claims_reviewer")
+    try:
+        reviewer = TestClient(app)
+        outsider = TestClient(app)
+        assert reviewer.post("/api/v1/auth/login", json={"email": email, "password": "correct horse battery"}).status_code == 200
+        assert outsider.post("/api/v1/auth/login", json={"email": other_email, "password": "correct horse battery"}).status_code == 200
+        claim = reviewer.post("/api/v1/claims", headers={"Idempotency-Key": f"claim-{uuid4()}"}, json={"claimNumber": f"CL-{uuid4()}"})
+        extracted = "[Page 1]\nwater damage policy deductible coverage\n\n[Page 2]\nvehicle repair estimate collision evidence"
+        with SessionLocal.begin() as db:
+            document = Document(claim_id=claim.json()["id"], original_filename="evidence.pdf", content_type="application/pdf", byte_size=100, content_hash=uuid4().hex + uuid4().hex, storage_reference=f"{uuid4()}.pdf", idempotency_key=f"document-{uuid4()}", processing_status="completed")
+            db.add(document)
+            db.flush()
+            version = DocumentVersion(document_id=document.id, version_number=1, extractor_version="test", extracted_text_reference=f"{document.id}-v1.txt", page_count=2)
+            db.add(version)
+            db.flush()
+            count = index_document_version(db, version, extracted, LocalHashEmbeddingProvider(384, "test-hash"))
+            assert count == 2
+        response = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/retrieval", json={"query": "water damage", "topK": 2})
+        assert response.status_code == 200
+        assert response.json()["results"][0]["pageNumber"] == 1
+        assert response.json()["results"][0]["embeddingModelId"] == "test-hash"
+        assert outsider.post(f"/api/v1/claims/{claim.json()['id']}/retrieval", json={"query": "water damage"}).status_code == 404
+    finally:
+        delete_user(user.id)
+        delete_user(other.id)
 

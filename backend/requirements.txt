@@ -10,4 +10,5 @@ argon2-cffi==23.1.0
 email-validator==2.2.0
 pypdf==7.4.0
 python-multipart==0.0.31
+pgvector==0.5.1
 

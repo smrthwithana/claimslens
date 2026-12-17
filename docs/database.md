@@ -34,7 +34,7 @@ Composite primary key `(user_id, role_id)` with foreign keys to `users` and `rol
 
 ### `document_chunks`
 
-`id` UUID primary key, `document_version_id` foreign key, page number, ordinal, text, token estimate, and `embedding vector(...)`. Unique `(document_version_id, ordinal)` prevents duplicate chunks. The vector dimension is selected with the embedding model and documented in configuration/migrations.
+`id` UUID primary key, `document_version_id` foreign key, page number, ordinal, text, token estimate, embedding model identifier, and `embedding vector(...)`. Unique `(document_version_id, ordinal)` prevents duplicate chunks. The vector dimension is selected with the embedding model and documented in configuration/migrations. Retrieval is always scoped through the owning claim.
 
 ### `assessments`
 
