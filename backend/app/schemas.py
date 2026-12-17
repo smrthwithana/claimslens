@@ -1,0 +1,28 @@
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=12, max_length=256)
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    email: EmailStr
+    roles: list[str]
+
+
+class ClaimCreateRequest(BaseModel):
+    claimNumber: str = Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9._-]+$")
+
+
+class ClaimResponse(BaseModel):
+    id: UUID
+    claimNumber: str
+    ownerUserId: UUID
+    status: str
+    version: int
+
