@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     session_ttl_seconds: int = 28800
     session_cookie_secure: bool = False
     session_cookie_samesite: str = "lax"
+    document_storage_dir: str = "storage"
+    document_max_bytes: int = 10 * 1024 * 1024
+    document_processing_timeout_seconds: int = 30
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -23,11 +23,14 @@ services:
       BACKEND_HOST: 0.0.0.0
       BACKEND_PORT: 8000
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://claimslens:change-me-for-local-use@db:5432/claimslens}
+      DOCUMENT_STORAGE_DIR: /app/storage
     ports:
       - "8000:8000"
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - document_data:/app/storage
 
   frontend:
     build:
@@ -41,4 +44,5 @@ services:
 
 volumes:
   postgres_data:
+  document_data:
 

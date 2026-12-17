@@ -1,6 +1,8 @@
 from uuid import uuid4
+from io import BytesIO
 
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 from sqlalchemy import delete, select
 
 from app.database import SessionLocal
@@ -31,6 +33,14 @@ def delete_user(user_id) -> None:
         db.execute(delete(SessionToken).where(SessionToken.user_id == user_id))
         db.execute(delete(AuditEvent).where(AuditEvent.actor_user_id == user_id))
         db.execute(delete(User).where(User.id == user_id))
+
+
+def pdf_bytes() -> bytes:
+    output = BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.write(output)
+    return output.getvalue()
 
 
 def test_login_me_and_logout() -> None:
@@ -79,6 +89,46 @@ def test_login_failures_do_not_enumerate_users() -> None:
         assert wrong_password.status_code == 401
         assert unknown_email.status_code == 401
         assert wrong_password.json() == unknown_email.json()
+    finally:
+        delete_user(user.id)
+
+
+def test_pdf_upload_extracts_and_is_idempotent(tmp_path) -> None:
+    from app.config import get_settings
+
+    get_settings().document_storage_dir = str(tmp_path)
+    email = f"documents-{uuid4()}@example.com"
+    user = create_user(email, "claims_reviewer")
+    try:
+        reviewer = TestClient(app)
+        assert reviewer.post("/api/v1/auth/login", json={"email": email, "password": "correct horse battery"}).status_code == 200
+        claim = reviewer.post("/api/v1/claims", headers={"Idempotency-Key": f"claim-{uuid4()}"}, json={"claimNumber": f"CL-{uuid4()}"})
+        document = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/documents", headers={"Idempotency-Key": "document-request"}, files={"file": ("../../unsafe.pdf", pdf_bytes(), "application/pdf")})
+        assert document.status_code == 201
+        assert document.json()["processingStatus"] == "completed"
+        assert document.json()["pageCount"] == 1
+        replay = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/documents", headers={"Idempotency-Key": "document-request"}, files={"file": ("ignored.pdf", pdf_bytes(), "application/pdf")})
+        assert replay.status_code == 200
+        assert replay.json()["id"] == document.json()["id"]
+        fetched = reviewer.get(f"/api/v1/documents/{document.json()['id']}")
+        assert fetched.status_code == 200
+        assert (tmp_path / f"{document.json()['contentHash']}.pdf").exists()
+    finally:
+        delete_user(user.id)
+
+
+def test_pdf_upload_rejects_invalid_signature(tmp_path) -> None:
+    from app.config import get_settings
+
+    get_settings().document_storage_dir = str(tmp_path)
+    email = f"invalid-document-{uuid4()}@example.com"
+    user = create_user(email, "claims_reviewer")
+    try:
+        reviewer = TestClient(app)
+        reviewer.post("/api/v1/auth/login", json={"email": email, "password": "correct horse battery"})
+        claim = reviewer.post("/api/v1/claims", headers={"Idempotency-Key": f"claim-{uuid4()}"}, json={"claimNumber": f"CL-{uuid4()}"})
+        response = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/documents", headers={"Idempotency-Key": "invalid-document"}, files={"file": ("bad.pdf", b"not a pdf", "application/pdf")})
+        assert response.status_code == 400
     finally:
         delete_user(user.id)
 

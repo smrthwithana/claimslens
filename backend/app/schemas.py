@@ -26,3 +26,15 @@ class ClaimResponse(BaseModel):
     status: str
     version: int
 
+
+class DocumentResponse(BaseModel):
+    id: UUID
+    claimId: UUID
+    originalFilename: str
+    contentType: str
+    byteSize: int
+    contentHash: str
+    processingStatus: str
+    failureReason: str | None = None
+    pageCount: int | None = None
+
