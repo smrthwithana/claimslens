@@ -24,6 +24,7 @@ services:
       BACKEND_PORT: 8000
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://claimslens:change-me-for-local-use@db:5432/claimslens}
       DOCUMENT_STORAGE_DIR: /app/storage
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
     ports:
       - "8000:8000"
     depends_on:
