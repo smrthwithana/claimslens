@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -83,4 +85,40 @@ class AssessmentResponse(BaseModel):
     summary: str
     insufficientEvidence: bool
     findings: list[AssessmentFinding]
+
+
+class ReviewDecisionRequest(BaseModel):
+    decision: Literal["approve_claim", "reject_claim", "request_more_evidence"]
+    rationale: str = Field(min_length=10, max_length=5000)
+
+
+class ReviewDecisionResponse(BaseModel):
+    id: UUID
+    assessmentId: UUID
+    reviewerUserId: UUID
+    decision: str
+    rationale: str
+    claimStatus: str
+    createdAt: datetime
+
+
+class ReviewQueueItem(BaseModel):
+    assessmentId: UUID
+    claimId: UUID
+    claimNumber: str
+    claimStatus: str
+    uncertainty: float
+    summary: str
+    createdAt: datetime
+
+
+class AuditEventResponse(BaseModel):
+    id: UUID
+    actorUserId: UUID | None
+    action: str
+    entityType: str
+    entityId: str | None
+    requestId: str | None
+    metadata: dict
+    createdAt: datetime
 

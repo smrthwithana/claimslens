@@ -197,3 +197,43 @@ def test_assessment_is_evidence_backed_idempotent_and_advisory() -> None:
     finally:
         delete_user(user.id)
 
+
+def test_human_review_transitions_claim_and_is_audited() -> None:
+    email = f"review-{uuid4()}@example.com"
+    user = create_user(email, "claims_reviewer")
+    try:
+        reviewer = TestClient(app)
+        assert reviewer.post("/api/v1/auth/login", json={"email": email, "password": "correct horse battery"}).status_code == 200
+        claim = reviewer.post("/api/v1/claims", headers={"Idempotency-Key": f"claim-{uuid4()}"}, json={"claimNumber": f"CL-{uuid4()}"})
+        claim_id = claim.json()["id"]
+        extracted = "[Page 1]\nThe report contains fraud concerns and the amount total is 1000."
+        with SessionLocal.begin() as db:
+            document = Document(claim_id=claim_id, original_filename="review.pdf", content_type="application/pdf", byte_size=100, content_hash=uuid4().hex + uuid4().hex, storage_reference=f"{uuid4()}.pdf", idempotency_key=f"document-{uuid4()}", processing_status="completed")
+            db.add(document)
+            db.flush()
+            version = DocumentVersion(document_id=document.id, version_number=1, extractor_version="test", extracted_text_reference=f"{document.id}-v1.txt", page_count=1)
+            db.add(version)
+            db.flush()
+            index_document_version(db, version, extracted, LocalHashEmbeddingProvider(384, "test-hash"))
+        assessment = reviewer.post(f"/api/v1/claims/{claim_id}/assessments", headers={"Idempotency-Key": "review-assessment"}, json={"focus": "Review evidence"})
+        assert assessment.status_code == 201
+        queue = reviewer.get("/api/v1/reviewer/queue")
+        assert queue.status_code == 200
+        assert any(item["assessmentId"] == assessment.json()["id"] for item in queue.json())
+        decision = reviewer.post(f"/api/v1/assessments/{assessment.json()['id']}/review", headers={"Idempotency-Key": "human-decision"}, json={"decision": "approve_claim", "rationale": "Human review verified the available evidence and claim record."})
+        assert decision.status_code == 201
+        assert decision.json()["claimStatus"] == "approved"
+        claim_after = reviewer.get(f"/api/v1/claims/{claim_id}")
+        assert claim_after.json()["status"] == "approved"
+        assert claim_after.json()["version"] == 2
+        replay = reviewer.post(f"/api/v1/assessments/{assessment.json()['id']}/review", headers={"Idempotency-Key": "human-decision"}, json={"decision": "reject_claim", "rationale": "Ignored on replay"})
+        assert replay.status_code == 200
+        conflict = reviewer.post(f"/api/v1/assessments/{assessment.json()['id']}/review", headers={"Idempotency-Key": "different-decision"}, json={"decision": "reject_claim", "rationale": "This must not overwrite the original decision."})
+        assert conflict.status_code == 409
+        assert reviewer.get("/api/v1/reviewer/queue").json() == []
+        audit = reviewer.get(f"/api/v1/claims/{claim_id}/audit")
+        assert audit.status_code == 200
+        assert any(item["action"] == "review.decision_recorded" for item in audit.json())
+    finally:
+        delete_user(user.id)
+

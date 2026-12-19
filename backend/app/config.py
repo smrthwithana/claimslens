@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     retrieval_max_top_k: int = 20
     analysis_provider_id: str = "local-rules-v1"
     analysis_prompt_version: str = "ruleset-1"
+    frontend_origin: str = "http://localhost:3000"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -36,16 +36,16 @@ Messages must not disclose secrets, stack traces, or unauthorized record existen
 | POST | `/api/v1/claims/{claimId}/retrieval` | Retrieve ranked evidence chunks with citations | Authorized owner/reviewer |
 | POST | `/api/v1/claims/{claimId}/assessments` | Create an evidence-backed advisory analysis | Claims Reviewer/Admin |
 | GET | `/api/v1/assessments/{assessmentId}` | Read an advisory analysis and citations | Authorized owner/reviewer |
-| POST | `/api/v1/claims/{claimId}/assessments` | Request AI recommendation | Claims Reviewer/Admin |
-| GET | `/api/v1/assessments/{assessmentId}` | Read recommendation/evidence | Authorized reviewer |
-| POST | `/api/v1/assessments/{assessmentId}/review` | Record human decision | Claims Reviewer/Admin |
-| GET | `/api/v1/claims/{claimId}/audit` | Read audit history | Admin/reviewer policy |
+| GET | `/api/v1/reviewer/queue` | List completed assessments awaiting human review | Admin/Claims Reviewer |
+| POST | `/api/v1/assessments/{assessmentId}/review` | Record a human decision and rationale | Admin/Claims Reviewer |
+| GET | `/api/v1/claims/{claimId}/audit` | Read claim audit history | Authorized owner/reviewer |
 
 ## Contract rules
 
 - Mutating requests require authentication, authorization, validation, and an `Idempotency-Key` where repetition could create a side effect.
 - Every response includes or can be correlated with a `requestId`.
 - Assessment output includes status, recommendation, uncertainty, evidence citations, model identifier, prompt version, and human-review requirement.
+- Review decisions are human-only, require rationale, and are the only API path allowed to transition a claim to `approved`, `rejected`, or `needs_more_evidence`.
 - The review endpoint accepts only human decisions; it has no AI approval/rejection path.
 - Pagination, maximum page size, upload size, timeout, retry, and retrieval limits are configuration values, not magic numbers.
 - Retrieval responses include the embedding model identifier, similarity score, document/version identifiers, page number, chunk ordinal, and a bounded source snippet.
