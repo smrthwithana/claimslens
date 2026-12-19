@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import DocumentChunk, DocumentVersion
+from app.models import Document, DocumentChunk, DocumentVersion
 
 PAGE_PATTERN = re.compile(r"\[Page (?P<page>\d+)\]\s*(?P<text>.*?)(?=\n\n\[Page \d+\]|\Z)", re.DOTALL)
 WORD_PATTERN = re.compile(r"[\w']+", re.UNICODE)
@@ -47,6 +47,14 @@ class ChunkInput:
         return len(WORD_PATTERN.findall(self.text))
 
 
+@dataclass(frozen=True)
+class RetrievedChunk:
+    chunk: DocumentChunk
+    version: DocumentVersion
+    document: Document
+    similarity_score: float
+
+
 def chunk_pages(extracted_text: str, chunk_size: int | None = None, overlap: int | None = None) -> list[ChunkInput]:
     settings = get_settings()
     size = chunk_size or settings.retrieval_chunk_size
@@ -79,3 +87,19 @@ def index_document_version(db: Session, version: DocumentVersion, extracted_text
     for chunk in chunks:
         db.add(DocumentChunk(document_version_id=version.id, page_number=chunk.page_number, ordinal=chunk.ordinal, text=chunk.text, token_estimate=chunk.token_estimate, embedding_model_id=embedding_provider.model_id, embedding=embedding_provider.embed(chunk.text)))
     return len(chunks)
+
+
+def retrieve_chunks(db: Session, claim_id: str, query: str, top_k: int) -> list[RetrievedChunk]:
+    provider_settings = get_settings()
+    provider = LocalHashEmbeddingProvider(provider_settings.embedding_dimension, provider_settings.embedding_model_id)
+    query_vector = provider.embed(query)
+    distance = DocumentChunk.embedding.cosine_distance(query_vector)
+    rows = db.execute(
+        select(DocumentChunk, DocumentVersion, Document, distance.label("distance"))
+        .join(DocumentVersion, DocumentChunk.document_version_id == DocumentVersion.id)
+        .join(Document, DocumentVersion.document_id == Document.id)
+        .where(Document.claim_id == claim_id)
+        .order_by(distance)
+        .limit(top_k)
+    ).all()
+    return [RetrievedChunk(chunk=chunk, version=version, document=document, similarity_score=max(-1.0, min(1.0, 1.0 - float(distance_value)))) for chunk, version, document, distance_value in rows]

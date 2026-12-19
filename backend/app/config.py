@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     retrieval_chunk_overlap: int = 100
     retrieval_default_top_k: int = 5
     retrieval_max_top_k: int = 20
+    analysis_provider_id: str = "local-rules-v1"
+    analysis_prompt_version: str = "ruleset-1"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

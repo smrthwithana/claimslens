@@ -164,3 +164,36 @@ def test_retrieval_is_claim_scoped_and_returns_citations() -> None:
         delete_user(user.id)
         delete_user(other.id)
 
+
+def test_assessment_is_evidence_backed_idempotent_and_advisory() -> None:
+    email = f"assessment-{uuid4()}@example.com"
+    user = create_user(email, "claims_reviewer")
+    try:
+        reviewer = TestClient(app)
+        assert reviewer.post("/api/v1/auth/login", json={"email": email, "password": "correct horse battery"}).status_code == 200
+        claim = reviewer.post("/api/v1/claims", headers={"Idempotency-Key": f"claim-{uuid4()}"}, json={"claimNumber": f"CL-{uuid4()}"})
+        extracted = "[Page 1]\nThe report contains fraud concerns and the amount total is 1000.\n\n[Page 2]\nThe amount total is 1250 and the policy says not covered."
+        with SessionLocal.begin() as db:
+            document = Document(claim_id=claim.json()["id"], original_filename="assessment.pdf", content_type="application/pdf", byte_size=100, content_hash=uuid4().hex + uuid4().hex, storage_reference=f"{uuid4()}.pdf", idempotency_key=f"document-{uuid4()}", processing_status="completed")
+            db.add(document)
+            db.flush()
+            version = DocumentVersion(document_id=document.id, version_number=1, extractor_version="test", extracted_text_reference=f"{document.id}-v1.txt", page_count=2)
+            db.add(version)
+            db.flush()
+            assert index_document_version(db, version, extracted, LocalHashEmbeddingProvider(384, "test-hash")) == 2
+        assessment = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/assessments", headers={"Idempotency-Key": "assessment-request"}, json={"focus": "Review evidence", "topK": 2})
+        assert assessment.status_code == 201
+        body = assessment.json()
+        assert body["status"] == "completed"
+        assert body["insufficientEvidence"] is False
+        assert any(item["category"] == "risk" for item in body["findings"])
+        assert all(item["citations"] for item in body["findings"])
+        assert "approve" not in str(body).lower()
+        replay = reviewer.post(f"/api/v1/claims/{claim.json()['id']}/assessments", headers={"Idempotency-Key": "assessment-request"}, json={"focus": "ignored"})
+        assert replay.status_code == 200
+        assert replay.json()["id"] == body["id"]
+        fetched = reviewer.get(f"/api/v1/assessments/{body['id']}")
+        assert fetched.status_code == 200
+    finally:
+        delete_user(user.id)
+

@@ -58,3 +58,29 @@ class RetrievalResponse(BaseModel):
     query: str
     results: list[RetrievalCitation]
 
+
+class AssessmentCreateRequest(BaseModel):
+    focus: str = Field(default="Review claim evidence for risk signals and inconsistencies", min_length=1, max_length=500)
+    topK: int | None = Field(default=None, ge=1, le=100)
+
+
+class AssessmentFinding(BaseModel):
+    category: str
+    severity: str
+    title: str
+    explanation: str
+    recommendation: str
+    citations: list[RetrievalCitation]
+
+
+class AssessmentResponse(BaseModel):
+    id: UUID
+    claimId: UUID
+    status: str
+    providerId: str
+    promptVersion: str
+    uncertainty: float
+    summary: str
+    insufficientEvidence: bool
+    findings: list[AssessmentFinding]
+

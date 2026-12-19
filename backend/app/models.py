@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from pgvector.sqlalchemy import Vector
@@ -106,6 +106,37 @@ class DocumentChunk(Base):
     token_estimate: Mapped[int] = mapped_column(Integer)
     embedding_model_id: Mapped[str] = mapped_column(String(128))
     embedding: Mapped[list[float]] = mapped_column(Vector(384))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Assessment(Base):
+    __tablename__ = "assessments"
+    __table_args__ = (UniqueConstraint("claim_id", "requested_by_user_id", "request_idempotency_key", name="uq_assessments_request"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    claim_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("claims.id", ondelete="CASCADE"), index=True)
+    requested_by_user_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    request_idempotency_key: Mapped[str] = mapped_column(String(255))
+    provider_id: Mapped[str] = mapped_column(String(128))
+    prompt_version: Mapped[str] = mapped_column(String(128))
+    uncertainty: Mapped[float] = mapped_column(Float)
+    result_json: Mapped[dict] = mapped_column(JSONB, default=dict)
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class AssessmentEvidence(Base):
+    __tablename__ = "assessment_evidence"
+    __table_args__ = (UniqueConstraint("assessment_id", "document_chunk_id", name="uq_assessment_evidence_chunk"),)
+
+    id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True, default=uuid4)
+    assessment_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("assessments.id", ondelete="CASCADE"), index=True)
+    document_chunk_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), ForeignKey("document_chunks.id", ondelete="RESTRICT"), index=True)
+    rank: Mapped[int] = mapped_column(Integer)
+    similarity_score: Mapped[float] = mapped_column(Float)
+    citation_label: Mapped[str] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.routers import auth, claims, documents, retrieval
+from app.routers import assessments, auth, claims, documents, retrieval
 
 settings = get_settings()
 app = FastAPI(title="ClaimLens AI API", version="0.1.0")
@@ -13,6 +13,7 @@ app.include_router(auth.router)
 app.include_router(claims.router)
 app.include_router(documents.router)
 app.include_router(retrieval.router)
+app.include_router(assessments.router)
 
 
 @app.get("/health/live", tags=["health"])

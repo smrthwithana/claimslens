@@ -34,6 +34,8 @@ Messages must not disclose secrets, stack traces, or unauthorized record existen
 | POST | `/api/v1/claims/{claimId}/documents` | Upload PDF | Claims Reviewer/Admin |
 | GET | `/api/v1/documents/{documentId}` | Read processing status | Authorized owner/reviewer |
 | POST | `/api/v1/claims/{claimId}/retrieval` | Retrieve ranked evidence chunks with citations | Authorized owner/reviewer |
+| POST | `/api/v1/claims/{claimId}/assessments` | Create an evidence-backed advisory analysis | Claims Reviewer/Admin |
+| GET | `/api/v1/assessments/{assessmentId}` | Read an advisory analysis and citations | Authorized owner/reviewer |
 | POST | `/api/v1/claims/{claimId}/assessments` | Request AI recommendation | Claims Reviewer/Admin |
 | GET | `/api/v1/assessments/{assessmentId}` | Read recommendation/evidence | Authorized reviewer |
 | POST | `/api/v1/assessments/{assessmentId}/review` | Record human decision | Claims Reviewer/Admin |
@@ -47,4 +49,5 @@ Messages must not disclose secrets, stack traces, or unauthorized record existen
 - The review endpoint accepts only human decisions; it has no AI approval/rejection path.
 - Pagination, maximum page size, upload size, timeout, retry, and retrieval limits are configuration values, not magic numbers.
 - Retrieval responses include the embedding model identifier, similarity score, document/version identifiers, page number, chunk ordinal, and a bounded source snippet.
+- Assessment responses include provider/model identifier, prompt/ruleset version, uncertainty, advisory findings, recommendations, and source citations. They never include an autonomous approval or rejection action.
 - Contract tests must verify status codes, schemas, authorization failures, idempotency behavior, and safe error responses.
